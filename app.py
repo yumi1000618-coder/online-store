@@ -6,6 +6,12 @@ from openai import OpenAI
 
 st.set_page_config(page_title="AI Online Store", page_icon="🛍️", layout="wide")
 DB_NAME = "online_store.db"
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+MODEL_CANDIDATES = [
+    "gemini-helium",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+]
 
 def get_conn():
     return sqlite3.connect(DB_NAME)
@@ -148,29 +154,42 @@ def show_cart_and_checkout():
             conn.close()
 
 def ask_gemini(question):
-    store_data = "\n".join([f"- {n}: {d} | Price: NT$ {p:.0f} | Stock: {inv}" for _, n, d, p, inv in get_products()])
-    try:
-        endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/"
-        client = OpenAI(
-            api_key=st.secrets["GEMINI_API_KEY"],
-            base_url=endpoint,
-        )
-        prompt = (
-            f"You are an online store AI assistant. Use ONLY this database:\n{store_data}\n"
-            "Rules: Never invent items/prices/stock. If missing, say unavailable. "
-            "If stock is 0, say out of stock. Recommend in-stock items. "
-            "Reply in the user's language."
-        )
-        res = client.chat.completions.create(
-            model="gemini-2.5-flash",
-            messages=[
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": question},
-            ],
-        )
-        return res.choices[0].message.content
-    except Exception as e:
-        return f"AI 暫時無法使用，請檢查 Secrets 的 GEMINI_API_KEY。（錯誤：{e}）"
+    if "GEMINI_API_KEY" not in st.secrets:
+        return "AI 暫時無法使用，請在 Streamlit Secrets 設定 GEMINI_API_KEY。"
+
+    store_data = "\n".join([
+        f"- {n}: {d} | Price: NT$ {p:.0f} | Stock: {inv}"
+        for _, n, d, p, inv in get_products()
+    ])
+    prompt = (
+        f"You are an online store AI assistant. Use ONLY this database:\n{store_data}\n"
+        "Rules: Never invent items/prices/stock. If missing, say unavailable. "
+        "If stock is 0, say out of stock. Recommend in-stock items. "
+        "Reply in the user's language."
+    )
+    client = OpenAI(
+        api_key=st.secrets["GEMINI_API_KEY"],
+        base_url=GEMINI_OPENAI_BASE_URL,
+    )
+
+    last_error = None
+    for model_name in MODEL_CANDIDATES:
+        try:
+            res = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": question},
+                ],
+            )
+            return res.choices[0].message.content
+        except Exception as e:
+            last_error = e
+            if "404" in str(e) or "NOT_FOUND" in str(e):
+                continue
+            return f"AI 暫時無法使用（模型：{model_name}，錯誤：{e}）"
+
+    return f"AI 暫時無法使用，候選模型皆回傳 404（最後錯誤：{last_error}）。"
 
 def ai_chatbot():
     st.header("🤖 AI Shopping Assistant")
