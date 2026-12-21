@@ -149,14 +149,28 @@ def show_cart_and_checkout():
 
 def ask_gemini(question):
     store_data = "\n".join([f"- {n}: {d} | Price: NT$ {p:.0f} | Stock: {inv}" for _, n, d, p, inv in get_products()])
-    try:endpoint = "https://generativelanguage." + "https://googleapis.com"
-        client = OpenAI(api_key=st.secrets["GEMINI_API_KEY"], base_url=endpoint)
-        prompt = f"You are an online store AI assistant. Use ONLY this database:\n{store_data}\nRules: Never invent items/prices/stock. If missing, say unavailable. If stock is 0, say out of stock. Recommend in-stock items. Reply in the user's language."
-        res = client.chat.completions.create(model="gemini-2.5-flash", messages=[{"role": "system", "content": prompt}, {"role": "user", "content": question}])
-        return res.choices[0].message.content
-    except Exception as e:
-        return f"AI 暫時無法使用，請檢查 Secrets 的 GEMINI_API_KEY。（錯誤：{e}）"
-
+    try:
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    client = OpenAI(
+        api_key=st.secrets["GEMINI_API_KEY"],
+        base_url=endpoint,
+    )
+    prompt = (
+        f"You are an online store AI assistant. Use ONLY this database:\n{store_data}\n"
+        "Rules: Never invent items/prices/stock. If missing, say unavailable. "
+        "If stock is 0, say out of stock. Recommend in-stock items. "
+        "Reply in the user's language."
+    )
+    res = client.chat.completions.create(
+        model="gemini-2.5-flash",
+        messages=[
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": question},
+        ],
+    )
+    return res.choices[0].message.content
+except Exception as e:
+    return f"AI 暫時無法使用，請檢查 Secrets 的 GEMINI_API_KEY。（錯誤：{e}）"
 def ai_chatbot():
     st.header("🤖 AI Shopping Assistant")
     st.info("Try: 'Do you have Sneakers in stock?' or 'Recommend something warm'")
