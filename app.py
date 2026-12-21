@@ -16,48 +16,13 @@ def hash_password(password):
 def init_database():
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL,
-            role TEXT NOT NULL
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            description TEXT,
-            price REAL NOT NULL,
-            inventory INTEGER NOT NULL DEFAULT 0
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            total REAL NOT NULL,
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS order_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            order_id INTEGER NOT NULL,
-            product_id INTEGER NOT NULL,
-            product_name TEXT NOT NULL,
-            quantity INTEGER NOT NULL,
-            price REAL NOT NULL
-        )
-    """)
+    cur.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT, price REAL NOT NULL, inventory INTEGER NOT NULL DEFAULT 0)")
+    cur.execute("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, total REAL NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL)")
+    cur.execute("CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, product_id INTEGER NOT NULL, product_name TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL)")
     cur.execute("SELECT id FROM users WHERE username = ?", ("admin",))
     if cur.fetchone() is None:
-        cur.execute(
-            "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
-            ("admin", hash_password("admin123"), "admin")
-        )
+        cur.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", ("admin", hash_password("admin123"), "admin"))
     cur.execute("SELECT COUNT(*) FROM products")
     if cur.fetchone()[0] == 0:
         products = [
@@ -66,10 +31,7 @@ def init_database():
             ("Sneakers", "Everyday casual sneakers", 1299, 10),
             ("Backpack", "Simple school backpack", 699, 12)
         ]
-        cur.executemany(
-            "INSERT INTO products (name, description, price, inventory) VALUES (?, ?, ?, ?)",
-            products
-        )
+        cur.executemany("INSERT INTO products (name, description, price, inventory) VALUES (?, ?, ?, ?)", products)
     conn.commit()
     conn.close()
 
@@ -82,10 +44,7 @@ for key, val in [("logged_in", False), ("username", ""), ("role", ""), ("cart", 
 def login_user(username, password):
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(
-        "SELECT username, role FROM users WHERE username = ? AND password = ?",
-        (username, hash_password(password))
-    )
+    cur.execute("SELECT username, role FROM users WHERE username = ? AND password = ?", (username, hash_password(password)))
     user = cur.fetchone()
     conn.close()
     if user:
@@ -101,10 +60,7 @@ def register_user(username, password):
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute(
-            "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
-            (username, hash_password(password), "customer")
-        )
+        cur.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", (username, hash_password(password), "customer"))
         conn.commit()
         return True, "Account created successfully!"
     except sqlite3.IntegrityError:
@@ -264,3 +220,18 @@ def checkout():
             conn.commit()
             st.session_state.cart = {}
             st.success(f"🎉 Order #{order_id} completed!")
+            st.info(f"Payment method: {payment}")
+        except Exception as e:
+            conn.rollback()
+            st.error(f"Order failed: {e}")
+        finally:
+            conn.close()
+
+def show_order_history():
+    st.header("📋 Order History")
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT id, total, status, created_at FROM orders WHERE username = ? ORDER BY id DESC", (st.session_state.username,))
+    orders = cur.fetchall()
+    conn.close()
+    if not orders:
