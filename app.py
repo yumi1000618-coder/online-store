@@ -70,10 +70,8 @@ def login_page():
         np = st.text_input("New Password", type="password", key="np")
         cp = st.text_input("Confirm Password", type="password", key="cp")
         if st.button("Create Account", use_container_width=True):
-            if not nu or not np:
-                st.error("Cannot be empty.")
-            elif np != cp:
-                st.error("Passwords do not match.")
+            if not nu or not np or np != cp:
+                st.error("Invalid input or passwords do not match.")
             else:
                 conn = get_conn()
                 try:
@@ -133,9 +131,8 @@ def show_cart_and_checkout():
             for pid, qty in st.session_state.cart.items():
                 row = cur.execute("SELECT name, price, inventory FROM products WHERE id=?", (pid,)).fetchone()
                 if not row or qty > row[2]:
-                    raise Exception("Stock changed or insufficient.")
-            cur.execute("INSERT INTO orders (username, total, status, created_at) VALUES (?, ?, 'Completed', ?)",
-                        (st.session_state.username, total, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+                    raise Exception("Stock insufficient.")
+            cur.execute("INSERT INTO orders (username, total, status, created_at) VALUES (?, ?, 'Completed', ?)", (st.session_state.username, total, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             oid = cur.lastrowid
             for pid, qty in st.session_state.cart.items():
                 name, price = cur.execute("SELECT name, price FROM products WHERE id=?", (pid,)).fetchone()
@@ -151,10 +148,10 @@ def show_cart_and_checkout():
             conn.close()
 
 def ask_gemini(question):
-    prods = get_products()
-    store_data = "\n".join([f"- {n}: {d} | Price: NT$ {p:.0f} | Stock: {inv}" for _, n, d, p, inv in prods])
+    store_data = "\n".join([f"- {n}: {d} | Price: NT$ {p:.0f} | Stock: {inv}" for _, n, d, p, inv in get_products()])
     try:
-        client = OpenAI(api_key=st.secrets["GEMINI_API_KEY"], base_url="https://googleapis.com")
+        endpoint = "https://generativelanguage." + "https://googleapis.com"
+        client = OpenAI(api_key=st.secrets["GEMINI_API_KEY"], base_url=endpoint)
         prompt = f"You are an online store AI assistant. Use ONLY this database:\n{store_data}\nRules: Never invent items/prices/stock. If missing, say unavailable. If stock is 0, say out of stock. Recommend in-stock items. Reply in the user's language."
         res = client.chat.completions.create(model="gemini-2.5-flash", messages=[{"role": "system", "content": prompt}, {"role": "user", "content": question}])
         return res.choices[0].message.content
@@ -177,12 +174,10 @@ def ai_chatbot():
                 st.session_state.chat_messages.append({"role": "assistant", "content": ans})
 
 def admin_tools():
-    st.header("📦 Manage Products & Orders")
+    st.header("📦 Manage Products")
     with st.form("add_p"):
-        n = st.text_input("Name")
-        d = st.text_area("Description")
-        p = st.number_input("Price", 0.0, value=100.0)
-        inv = st.number_input("Inventory", 0, value=10)
+        n, d = st.text_input("Name"), st.text_area("Description")
+        p, inv = st.number_input("Price", 0.0, value=100.0), st.number_input("Inventory", 0, value=10)
         if st.form_submit_button("Add Product") and n:
             conn = get_conn()
             conn.execute("INSERT INTO products (name, description, price, inventory) VALUES (?, ?, ?, ?)", (n, d, p, inv))
@@ -191,12 +186,13 @@ def admin_tools():
             st.rerun()
     for pid, n, d, p, inv in get_products():
         with st.expander(f"{n} — NT$ {p:.0f} (Stock: {inv})"):
-            nn = st.text_input("Name", n, key=f"n_{pid}")
-            nd = st.text_area("Desc", d, key=f"d_{pid}")
-            np = st.number_input("Price", 0.0, value=float(p), key=f"p_{pid}")
-            ni = st.number_input("Stock", 0, value=int(inv), key=f"i_{pid}")
+            nn, nd = st.text_input("Name", n, key=f"n_{pid}"), st.text_area("Desc", d, key=f"d_{pid}")
+            np, ni = st.number_input("Price", 0.0, value=float(p), key=f"p_{pid}"), st.number_input("Stock", 0, value=int(inv), key=f"i_{pid}")
             c1, c2 = st.columns(2)
             if c1.button("Save", key=f"s_{pid}"):
                 conn = get_conn()
                 conn.execute("UPDATE products SET name=?, description=?, price=?, inventory=? WHERE id=?", (nn, nd, np, ni, pid))
                 conn.commit()
+                conn.close()
+                st.rerun()
+            if c2.button("Delete", key=f"del_{pid}"):
