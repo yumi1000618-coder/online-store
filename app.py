@@ -195,4 +195,30 @@ def admin_tools():
                 conn.commit()
                 conn.close()
                 st.rerun()
-            if c2.button("Delete", key=f"del_{pid}"):
+                       if c2.button("Delete", key=f"del_{pid}"):
+                conn = get_conn()
+                conn.execute("DELETE FROM products WHERE id=?", (pid,))
+                conn.commit()
+                conn.close()
+                st.rerun()
+
+if not st.session_state.logged_in:
+    login_page()
+else:
+    st.title(f"🛍️ AI Online Store — Welcome, {st.session_state.username}!")
+    tabs = ["🛍️ Products", "🛒 Cart & Checkout", "🤖 AI Shopping Assistant"]
+    if st.session_state.role == "admin":
+        tabs.append("👑 Admin Manage")
+    menu = st.radio("Menu", tabs, horizontal=True)
+    st.divider()
+    if menu == "🛍️ Products":
+        show_products()
+    elif menu == "🛒 Cart & Checkout":
+        show_cart_and_checkout()
+    elif menu == "🤖 AI Shopping Assistant":
+        ai_chatbot()
+    elif menu == "👑 Admin Manage":
+        admin_tools()
+    st.divider()
+    if st.button("🚪 Logout"):
+        logout()
