@@ -153,6 +153,37 @@ def show_cart_and_checkout():
         finally:
             conn.close()
 
+def show_order_history():
+    st.header("📜 Order History")
+    conn = get_conn()
+    if st.session_state.role == "admin":
+        orders = conn.execute(
+            "SELECT id, username, total, status, created_at FROM orders ORDER BY id DESC"
+        ).fetchall()
+    else:
+        orders = conn.execute(
+            "SELECT id, username, total, status, created_at FROM orders WHERE username=? ORDER BY id DESC",
+            (st.session_state.username,),
+        ).fetchall()
+
+    if not orders:
+        conn.close()
+        st.info("No completed orders yet.")
+        return
+
+    for oid, uname, total, status, created_at in orders:
+        title = f"Order #{oid} — NT$ {total:.0f} | {status} | {created_at}"
+        if st.session_state.role == "admin":
+            title += f" (User: {uname})"
+        with st.expander(title):
+            items = conn.execute(
+                "SELECT product_name, quantity, price FROM order_items WHERE order_id=?",
+                (oid,),
+            ).fetchall()
+            for pname, qty, price in items:
+                st.write(f"- **{pname}** × {qty} — NT$ {price * qty:.0f}")
+    conn.close()
+
 def ask_gemini(question):
     if "GEMINI_API_KEY" not in st.secrets:
         return "AI 暫時無法使用，請在 Streamlit Secrets 設定 GEMINI_API_KEY。"
@@ -239,7 +270,12 @@ if not st.session_state.logged_in:
     login_page()
 else:
     st.title(f"🛍️ AI Online Store — Welcome, {st.session_state.username}!")
-    tabs = ["🛍️ Products", "🛒 Cart & Checkout", "🤖 AI Shopping Assistant"]
+    tabs = [
+        "🛍️ Products",
+        "🛒 Cart & Checkout",
+        "📜 Order History",
+        "🤖 AI Shopping Assistant",
+    ]
     if st.session_state.role == "admin":
         tabs.append("👑 Admin Manage")
     menu = st.radio("Menu", tabs, horizontal=True)
@@ -248,6 +284,8 @@ else:
         show_products()
     elif menu == "🛒 Cart & Checkout":
         show_cart_and_checkout()
+    elif menu == "📜 Order History":
+        show_order_history()
     elif menu == "🤖 AI Shopping Assistant":
         ai_chatbot()
     elif menu == "👑 Admin Manage":
